@@ -1,120 +1,137 @@
+/// Adapted from Blood v0.0.25 tools/ui-preview/frame.blood (MIT). Binds `Model` / `Msg` to `ui.web.Surface`.
 namespace ttt
 
-// The only serialization boundary. Views describe nodes and attributes,
-// never fragments of markup. Text and attribute values are escaped once.
-@derive(Copy, Eq)
-priv enum Tag {
-    Html, Head, Meta, Title, Style, Body, Header, Main, Section, Aside, Nav,
-    Article, Div, Span, Heading, Subhead, Paragraph, Link, Footer, Svg, Line, Circle
+priv struct State {
+    model: Model
+    surface: ui.web.Surface<Msg>
 }
 
-priv fn token(tag: Tag) -> str {
-    match tag {
-        .Html => "html", .Head => "head", .Meta => "meta", .Title => "title",
-        .Style => "style", .Body => "body", .Header => "header", .Main => "main",
-        .Section => "section", .Aside => "aside", .Nav => "nav", .Article => "article",
-        .Div => "div", .Span => "span", .Heading => "h1", .Subhead => "h2",
-        .Paragraph => "p", .Link => "a", .Footer => "footer", .Svg => "svg",
-        .Line => "line", .Circle => "circle",
-    }
+@export("open_surface")
+pub fn open_surface(width: f32, height: f32, reduced: bool) -> u64 {
+    std.hot.box_new<State>(State {
+        model: Model {}
+        surface: ui.web.Surface.open<Msg>(width, height, reduced)
+    })
 }
 
-priv fn escape(s: str) -> str {
-    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+@export("close_surface")
+pub fn close_surface(handle: u64) -> bool {
+    std.hot.try_box_drop<State>(handle)
 }
 
-priv fn open_tag(mut out: str, tag: Tag, attrs: [(str, str)]) {
-    out.push("<")
-    out.push(token(tag))
-    for pair in attrs {
-        out.push(" ")
-        out.push(pair.0)
-        out.push("=\"")
-        out.push(escape(pair.1))
-        out.push("\"")
-    }
-    out.push(">")
+@export("step_surface")
+pub fn step_surface(
+    handle: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32],
+) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let h = s.surface.step_with(mut s.model, now_ns, kind, mods, a, b, draw, on)
+    ui.web.write_header(h, mut header)
 }
 
-priv fn close_tag(mut out: str, tag: Tag) {
-    out.push("</")
-    out.push(token(tag))
-    out.push(">")
+@export("edit_surface")
+pub fn edit_surface(
+    handle: u64, id: u64, time_ns: u64, basis: u64, command: u32, anchor: u32, caret: u32, data: [u8],
+) -> bool {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return false }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.surface.edit_with(mut s.model, id, time_ns, basis, command, anchor, caret, data, draw, on)
 }
 
-priv fn group(mut out: str, tag: Tag, name: str) {
-    open_tag(mut out, tag, [("class", name.clone())])
+// Reborrow `out` as `out[0u64..len]` so its scope ends before `defer` restores `s`
+// (all `Surface.copy_*` planes hold plain `Copy` values, never views into `s`).
+@export("read_surface_text")
+pub fn read_surface_text(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_text(mut out[0u64..len])
 }
 
-priv fn text(mut out: str, tag: Tag, name: str, s: str) {
-    group(mut out, tag, name)
-    out.push(escape(s))
-    close_tag(mut out, tag)
+@export("read_surface_quads")
+pub fn read_surface_quads(handle: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_quads(mut out[0u64..len])
 }
 
-priv fn link(mut out: str, name: str, url: str, caption: str) {
-    open_tag(mut out, .Link, [("class", name.clone()), ("href", url.clone())])
-    out.push(escape(caption))
-    close_tag(mut out, .Link)
+@export("read_surface_tris")
+pub fn read_surface_tris(handle: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_tris(mut out[0u64..len])
 }
 
-priv struct PageInfo { priv title: str, priv description: str, priv redirect: str = "" }
-
-priv fn document(info: PageInfo, styles: str) -> str {
-    let redirect = info.redirect.clone()
-    let out = "<!"
-    out.push("doctype ")
-    out.push(token(.Html))
-    out.push(">\n")
-    open_tag(mut out, .Html, [("lang", "en")])
-    open_tag(mut out, .Head, [])
-    open_tag(mut out, .Meta, [("charset", "utf-8")])
-    open_tag(mut out, .Meta, [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
-    open_tag(mut out, .Meta, [("name", "description"), ("content", info.description.clone())])
-    if !redirect.is_empty() {
-        open_tag(mut out, .Meta, [("http-equiv", "refresh"), ("content", "0;url=$redirect")])
-    }
-    text(mut out, .Title, "title", info.title)
-    open_tag(mut out, .Style, [])
-    out.push(styles)
-    close_tag(mut out, .Style)
-    close_tag(mut out, .Head)
-    open_tag(mut out, .Body, [])
-    out
+@export("read_surface_icons")
+pub fn read_surface_icons(handle: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_icons(mut out[0u64..len])
 }
 
-priv fn finish(mut out: str) {
-    close_tag(mut out, .Body)
-    close_tag(mut out, .Html)
-    out.push("\n")
+@export("read_surface_runs")
+pub fn read_surface_runs(handle: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_runs(mut out[0u64..len])
 }
 
-priv fn segment(mut out: str, x1: u64, y1: u64, x2: u64, y2: u64, color: str, width: u64) {
-    open_tag(mut out, .Line, [
-        ("x1", "$x1"), ("y1", "$y1"), ("x2", "$x2"), ("y2", "$y2"),
-        ("stroke", color.clone()), ("stroke-width", "$width"), ("stroke-linecap", "round"),
-    ])
-    close_tag(mut out, .Line)
+@export("read_surface_glyphs")
+pub fn read_surface_glyphs(handle: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_glyphs(mut out[0u64..len])
 }
 
-// Generate the two striped pieces from coordinates, including their depth.
-priv fn emblem(mut out: str) {
-    open_tag(mut out, .Svg, [("class", "emblem"), ("viewBox", "0 0 312 152"), ("aria-hidden", "true")])
-    for n in 0..7u64 {
-        let offset = 18 - n * 3
-        let red = if n == 6 { "#ff404d" } else { "#a72a34" }
-        let white = if n == 6 { "#fff3de" } else { "#998e82" }
-        let stroke: u64 = if n == 6 { 28 } else { 1 }
-        segment(mut out, 19 + offset, 18 + offset, 111 + offset, 110 + offset, red, stroke)
-        segment(mut out, 111 + offset, 18 + offset, 19 + offset, 110 + offset, red, stroke)
-        open_tag(mut out, .Circle, [("cx", "${227 + offset}"), ("cy", "${65 + offset}"), ("r", "49"), ("stroke", white), ("fill", "none"), ("stroke-width", "$stroke")])
-        close_tag(mut out, .Circle)
-    }
-    close_tag(mut out, .Svg)
+@export("read_surface_strokes")
+pub fn read_surface_strokes(handle: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_strokes(mut out[0u64..len])
 }
 
-test "text and attributes escape delimiters" {
-    let s = ""
-    link(mut s, "demo", "a\"b", "<x> & O")
-    assert s.contains("a&quot;b") && s.contains("&lt;x&gt; &amp; O")
+@export("read_surface_images")
+pub fn read_surface_images(handle: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_images(mut out[0u64..len])
+}
+
+@export("read_surface_clips")
+pub fn read_surface_clips(handle: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_clips(mut out[0u64..len])
+}
+
+@export("read_surface_controls")
+pub fn read_surface_controls(handle: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_controls(mut out[0u64..len])
+}
+
+@export("read_surface_names")
+pub fn read_surface_names(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_names(mut out[0u64..len])
+}
+
+@export("read_surface_surfaces")
+pub fn read_surface_surfaces(handle: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.surface.copy_surfaces(mut out[0u64..len])
 }
