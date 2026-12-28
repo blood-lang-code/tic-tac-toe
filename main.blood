@@ -1,7 +1,6 @@
 namespace ttt
 
 // One snapshot per human action. A CPU reply is undone with its human move.
-@derive(Copy)
 priv struct Model {
     board: Board = Board {}
     mode: Mode = .Easy
