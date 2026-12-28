@@ -6,6 +6,10 @@
 
 Tic Tac Toe runs in your browser using **Blood UI and WebAssembly**. Play against a friend on the same device or take on a computer opponent. The Blood program draws the board, processes each move and computes the computer's response as you play.
 
+| Desktop | Mobile |
+| --- | --- |
+| ![X wins both diagonals with one move in local play](https://github.com/user-attachments/assets/d9adecb3-00e5-4762-b863-ad7fe0854a43) | ![Playing O against the Medium computer opponent](https://github.com/user-attachments/assets/2a6e3ed8-5df4-4325-a20d-63a2d2112466) |
+
 ## How to play
 
 Choose **2 players** for a shared board. Choose **Vs CPU** to play as X or O against one of three opponents.

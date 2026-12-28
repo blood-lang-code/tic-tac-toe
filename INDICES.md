@@ -34,6 +34,8 @@ Set `BLOOD_WASM_LD` to the installed linker when it cannot be found. A successfu
 
 The native suite has 12 tests. Seven exercise rules, search and exhaustive histories, three cover match transitions, one exercises the real web surface, and one checks the generated host. The surface test draws at 320, 390, 820 and 1080 points, checks 19 controls, sends pointer down and up in sixteenths of a point and resizes the active game. It verifies the center move and the CPU response. Browser checks and native surface tests cover different boundaries. See [testing](docs/testing.md).
 
+**Verified · Browser checks.** In the [first Wasm deployment](https://github.com/blood-lang-code/tic-tac-toe/actions/runs/52361391582), keyboard input completed a local draw and a double diagonal. In solo mode, Undo restored the prior score and the CPU response was included in each turn. Resizing a Medium match from 390 to 320 CSS pixels kept the board. A desktop caption lost its last letter in the browser when sized to its measured text. Give the label the full available row with `v.text_box` when the host font and headless measurements can differ.
+
 Blood 0.0.25 exposes `--guard`, `--asan` and `--ubsan` for native tests. No standalone formatting or coverage command was found. The earlier native generator's sanitizer results do not establish Wasm safety. Keep gameplay enumeration separate from line coverage.
 
 ## Game tree
@@ -67,10 +69,10 @@ One local release build with Blood 0.0.25 produced the following sizes. Count by
 
 | Artifact | Bytes on disk |
 | --- | ---: |
-| Generated entry document | 1,722 |
-| Game and Blood UI in surface.wasm | 865,080 |
+| Generated entry document | 1,737 |
+| Game and Blood UI in surface.wasm | 865,619 |
 | Original six JavaScript modules combined | 145,155 |
-| Local gzip of surface.wasm | 311,805 |
+| Local gzip of surface.wasm | 312,010 |
 
 The earlier generator produced 28,807,503 bytes of precomputed pages including a 6,202,091-byte local-play document. It had a smaller 215,328-byte default Easy page. The new game pays a shared Wasm startup cost and computes moves on demand. Old filenames remain small aliases. Avoid comparing the full deployment size with a single network request.
 

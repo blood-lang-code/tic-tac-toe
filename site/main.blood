@@ -36,6 +36,8 @@ priv fn page() -> str fails { html.Error } {
         .set("touch-action", html.Css.Value.keyword("pan-y")?)
         .set("user-select", html.Css.Value.keyword("none")?)
         .set("cursor", html.Css.Value.keyword("pointer")?)
+        // ui.web focuses the canvas container after pointer actions. Leave button focus rings intact.
+        .set("outline", html.Css.Value.keyword("none")?)
         .set("overflow", html.Css.Value.keyword("hidden")?)
     let repo = "https://github.com/blood-lang-code/tic-tac-toe"
     b.doctype()
