@@ -6,6 +6,10 @@
 
 Can a game respond to every move without running a script or calling a server? Experiment 001 uses Blood to work out each legal position before the game reaches your browser. Every empty square links to a valid next position. A computer reply is part of the same move.
 
+| Desktop | Mobile |
+| --- | --- |
+| ![X wins the first round down the left column](https://github.com/user-attachments/assets/9bfba984-76d2-4e49-8b08-049d5232ce80) | ![Playing O against the computer on Medium](https://github.com/user-attachments/assets/ccea20b9-7078-4057-b810-8f1d4036e0e1) |
+
 ## How to play
 
 Choose [two players](https://blood-lang-code.github.io/tic-tac-toe/local.html) to share one device. For solo play, choose X or O and set the difficulty.
