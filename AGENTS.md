@@ -1,38 +1,41 @@
-# Tic Tac Toe · Experiment 001
+# Tic Tac Toe · Blood UI and WebAssembly
 
-This repository builds a playable static site and records what real application development in Blood requires. Start with [architecture](docs/architecture.md), [engineering notes](INDICES.md) and the [Blood 0.0.25 skill](https://github.com/anomalyco/blood/blob/v0.0.25/skills/blood/SKILL.md).
+This repository owns the game at [Tic Tac Toe](https://blood-lang-code.github.io/tic-tac-toe/). The experiment number belongs on the organization index. Keep it off the game screen.
 
-## Boundaries
+## Language and runtime
 
-- Write application logic, views, input handling, styling, tests and application-specific tools in Blood. Use typed elements and style builders. Keep handwritten HTML, CSS, JavaScript and other language fragments out of source strings.
-- Keep the game usable on static GitHub Pages at `/tic-tac-toe/`. Keep generated files in `public/` out of Git. Markdown, repository metadata and Actions configuration are for documentation and infrastructure.
-- Check the installed APIs with `blood guide std` before adding a dependency. This package currently needs only the standard library. Evaluate any dependency against the language constraint and inspect its host permissions.
-- Do not file upstream issues or change the license without the owner's approval. Record a reproducible compiler finding in [INDICES.md](INDICES.md) first.
+- Write every application change, view, test, generator and game tool in Blood. Use the official [UI library](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/ui), [ui.web](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/ui/web) and [HTML package](https://github.com/anomalyco/blood/tree/v0.0.25/pkg/html).
+- Only the six original JavaScript modules shipped with Blood and its upstream shader may accompany the Wasm module. Copy these files unchanged, only from the digest-verified archive. Never add custom JS, event attributes, raw templates, handwritten stylesheets or browser frameworks. Generate the host with Blood's typed builders. Keep gameplay and interaction in Wasm.
+- Version 0.0.25 is pinned in [workspace.blood](workspace.blood). Read the [matching Blood skill](https://github.com/anomalyco/blood/blob/v0.0.25/skills/blood/SKILL.md). Check actual signatures with `blood guide std` and the pinned source. Keep dependencies in ignored `pkg/` and outputs in ignored `public/`.
+- Require owner approval for a license change, upstream issue, new executing runtime or broader permissions. Review the manifest's FFI grants and all exported symbols when upgrading.
 
-## What to edit
+## Ownership and invariants
 
-| File | Invariant |
+| File | Responsibility |
 | --- | --- |
-| [engine.blood](engine.blood) | A board is a value. Illegal moves leave it unchanged. No reply follows a terminal move. Preserve the square order used in shared links. |
-| [main.blood](main.blood) | Each link leads to a reachable state. A draw preserves the score. Two wins end the match. |
-| [web.blood](web.blood) | Escape text and quoted attribute values once. Keep attribute names, URL destinations and styles under generator control. |
-| [theme.blood](theme.blood) | Keep focus visible and support narrow screens, keyboard interaction and reduced motion. |
+| [engine.blood](engine.blood) | Deterministic moves, win masks, minimax and an independent test oracle. Preserve legal play and exhaustive checks for both symbols. |
+| [main.blood](main.blood) | In-memory match model and message handling. Score each win once. Undo removes a human move and its reply together. |
+| [theme.blood](theme.blood) | Build controls with stable keys, announce the turn, draw the board and adapt to viewport changes in Blood UI. Keep the surface test in sync. |
+| [web.blood](web.blood) | Official surface ABI adapted from Blood's [frame wrapper](https://github.com/anomalyco/blood/blob/v0.0.25/tools/ui-preview/frame.blood). Keep handle restoration and slice lifetimes intact. |
+| [site/main.blood](site/main.blood) | Generate the host and copy the verified runtime and license notices. Use relative URLs under the Pages subpath. |
 
-Keep the `ttt` namespace. Use explicit `priv` or `pub`. A method called with dot syntax from a sibling file needs public visibility on both the type and the method in this toolchain. Borrow by default, pass `mut` or `move` explicitly and propagate filesystem failures with `?`. Put deterministic regression tests beside the affected code.
+Keep game code in `ttt` and host generation in `site`. Use explicit visibility, borrow by default, pass `mut` and `move` explicitly and propagate fallible I/O with `?`. Avoid copying the match model. Draw from state and handle mutations in the reducer. Keep each regression test beside its implementation.
 
-## Before handing off
+## Verify before merge
 
-Use [Blood 0.0.25 and Clang 16+](docs/development.md) from the repository root. Run tests while editing. Finish with the complete sequence.
+Follow [setup](docs/development.md) for Blood, Clang, wasm-ld and the official source archive. From the repository root run the following commands.
 
 ```sh
-blood test --engine native
-blood check
-blood lint
-blood run --release
+blood test --engine native engine.blood main.blood theme.blood web.blood site/main.blood
+blood check engine.blood main.blood theme.blood web.blood site/main.blood
+blood lint engine.blood main.blood theme.blood web.blood site/main.blood
+mkdir -p public
+blood build ttt --emit cdylib --target wasm32 --release -o public/surface.wasm
+blood run site --release
 git diff --check
 git diff --cached --check
 ```
 
-There is no `blood fmt` command in this version. Follow [.editorconfig](.editorconfig) and inspect new files as well as tracked changes. Test the generated page using the [browser checklist](docs/testing.md). Verify the [deployment workflow](docs/deployment.md) for changes to publishing.
+Blood 0.0.25 has no standalone formatter. Follow [.editorconfig](.editorconfig). Serve the contents of `public/` over HTTP or HTTPS. Use the [browser checklist](docs/testing.md) to verify the actual module on desktop and at phone width, including keyboard, resize, reset, undo and both symbols. A successful link alone cannot verify the browser host.
 
-Keep pull requests focused. Never commit credentials or move validation code into a privileged job. Update user-facing docs with behavior changes and this guide with workflow changes. Review [INDICES.md](INDICES.md) for significant changes. Record version, evidence, trade-offs and a way to reproduce each new finding. Report failed or untested checks explicitly.
+Review [INDICES.md](INDICES.md) for every substantial change. Record verified behavior, exact versions, reproduction steps and limits. Update contributor instructions and CI together. Keep PR jobs read-only, check source integrity and publish only tested main builds to Pages. Never include credentials or generated dependencies in commits. Report untested cases explicitly.
