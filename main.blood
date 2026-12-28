@@ -228,7 +228,7 @@ priv fn head() -> str {
     main{display:grid;grid-template-columns:0.9fr 1.1fr;flex:1;align-items:center;padding:54px 4%;gap:9%}
     section{text-align:center;min-width:0}
     .duo{width:84%;max-width:335px;display:block;margin:auto;overflow:visible}
-    h1{font:bold clamp(48px,6.3vw,81px)/1 Arial,sans-serif;letter-spacing:-.085em;margin:18px 0 10px;-webkit-text-stroke:.035em}
+    h1{font:bold clamp(48px,6.3vw,81px)/1 Arial,sans-serif;letter-spacing:-.062em;margin:18px 0 10px;-webkit-text-stroke:.026em}
     p{font-size:17px;line-height:1.45;margin:0 0 30px;color:#4f4741}
     nav:not(.level){border:3px solid var(--ink);background:#fffdf8;border-radius:18px;box-shadow:0 4px var(--ink);padding:5px;gap:6px}
     nav a{padding:15px 5px;flex:1;font-weight:bold;font-size:17px;border-radius:11px}
@@ -244,16 +244,16 @@ priv fn head() -> str {
     header{height:clamp(66px,7.3vw,88px)}
     h2{font-size:clamp(20px,2.1vw,28px);letter-spacing:-.04em;display:flex;gap:10px;align-items:center;margin:0}
     h2:before{content:'';width:1.1em;height:1.1em;display:block;background:var(--piece) center/contain no-repeat}
-    .done h2:before{content:'✦';font-size:1.15em;text-align:center;background:none;line-height:1.1}
+    .done h2:before{content:'';background:var(--ink);clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
     header a{display:flex;align-items:center;gap:6px;font-weight:bold;font-size:15px;min-height:44px}
-    header a:before{content:'↻';font-size:24px}
+    header a:before{content:'';display:block;width:18px;height:18px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 10a9 9 0 1 1 2 8M3 3v7h7' stroke='black' stroke-width='3' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
     .done header a{background:var(--ink);color:white;border-radius:24px;padding:0 14px}
     article>div{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);aspect-ratio:1;gap:3%}
     article div>*{display:grid;place-items:center;background:#fffef8;box-shadow:0 4px var(--ink);border:3px solid var(--ink);border-radius:17%;transition:transform .12s,box-shadow .12s}
     article div a:active{box-shadow:none;transform:translateY(4px)}
     .X,.x{--piece:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M21 21 79 79M21 79 79 21' stroke='%23201f21' stroke-width='30' stroke-linecap='round'/%3E%3Cpath d='M21 20 79 78M21 78 79 20' stroke='%23ff5445' stroke-width='20' stroke-linecap='round'/%3E%3C/svg%3E")}
     .O,.o{--piece:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='33' fill='none' stroke='%23201f21' stroke-width='29'/%3E%3Ccircle cx='50' cy='49' r='33' fill='none' stroke='%231eb8a3' stroke-width='19'/%3E%3C/svg%3E")}
-    b{font-size:0}.win{background:#ffef91}
+    b{font-size:0;position:relative}b:before{position:absolute;inset:0;margin:auto}.win{background:#ffef91}
     b:before,article div a:before{content:'';width:69%;height:69%;background:var(--piece) center/contain no-repeat}
     article div a:before{opacity:0}
     article div a:focus-visible:before{opacity:.45}
