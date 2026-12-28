@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement to the game, tooling or documentation.
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe a situation where the current experience gets in your way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What change would help?
+      description: Consider keyboard and touch users. This project builds static pages using Blood alone.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How could we test it?
+      description: Give one concrete example and the outcome you expect.
+    validations:
+      required: true
