@@ -30,7 +30,7 @@ jobs:
             ':!.github/CODEOWNERS' ':!.github/*.yml' ':!.gitignore' ':!.gitattributes' \
             ':!.editorconfig' | tee "$RUNNER_TEMP/unexpected-files"
           test ! -s "$RUNNER_TEMP/unexpected-files"
-          grep -Eq 'toolchain: "0\.0\.25"' package.blood
+          grep -Eq 'toolchain: "0\.0\.25"' workspace.blood
       - name: Check local Markdown links and anchors
         run: |
           curl -fsSL --proto '=https' --retry 3 https://github.com/lycheeverse/lychee/releases/download/lychee-v0.25.0/lychee-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/lychee.tgz"
@@ -58,15 +58,35 @@ jobs:
           tar -xzf blood.tar.gz -C toolchain
           echo "$RUNNER_TEMP/toolchain" >> "$GITHUB_PATH"
       - run: blood --version | grep -E '^blood 0\.0\.25([[:space:]]|$)'
-      - run: blood test --engine native
+      - name: Verify official Blood UI sources and browser runtime
+        run: |
+          curl -fsSL --proto '=https' --retry 3 https://github.com/anomalyco/blood/archive/refs/tags/v0.0.25.tar.gz -o "$RUNNER_TEMP/ui.tar.gz"
+          echo "26bbe6ab2fc277aca02817b9020e592d89e1af0b32552dfbc6a0aa7e460205ca  $RUNNER_TEMP/ui.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/ui.tar.gz" --strip-components=1 blood-0.0.25/pkg/{ui,abi,color,gpu,html,motion,verify}
+          tar -xOf "$RUNNER_TEMP/ui.tar.gz" blood-0.0.25/LICENSE > pkg/BLOOD-LICENSE
+          if ! command -v wasm-ld; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends lld
+          fi
+          wasm-ld --version
+          echo "BLOOD_WASM_LD=$(command -v wasm-ld)" >> "$GITHUB_ENV"
+      - run: blood test --engine native engine.blood main.blood theme.blood web.blood site/main.blood
       - if: github.event_name == 'workflow_dispatch'
-        run: blood test --engine native --guard
-      - run: blood check
-      - run: blood lint
-      - run: blood run --release
+        run: blood test --engine native engine.blood main.blood theme.blood web.blood site/main.blood --guard
+      - run: blood check engine.blood main.blood theme.blood web.blood site/main.blood
+      - run: blood lint engine.blood main.blood theme.blood web.blood site/main.blood
+      - name: Compile the game and generate the host with Blood
+        run: |
+          mkdir -p public
+          blood build ttt --emit cdylib --target wasm32 --release -o public/surface.wasm
+          blood run site --release
       - name: Validate generated output
         run: |
           test -s public/index.html
+          test -s public/surface.wasm
+          cmp pkg/ui/linux/shaders.wgsl.inc public/ui.wgsl
+          for file in public/*.js; do cmp "pkg/ui/web/js/$(basename "$file")" "$file"; done
+          test "$(find public -name '*.js' | wc -l)" -eq 6
           git diff --exit-code
           du -sh public
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -93,6 +113,10 @@ jobs:
         env:
           SITE: ${{ steps.deployment.outputs.page_url }}
         run: curl --proto '=https' --retry 4 --retry-all-errors --max-time 25 -fsSL "$SITE" -o /dev/null
+      - name: Verify the WebAssembly file is available
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+        run: curl --proto '=https' --retry 6 --retry-all-errors --max-time 30 -fsSL "${SITE%/}/surface.wasm" -o /dev/null
 
   release:
     needs: [repository, build]

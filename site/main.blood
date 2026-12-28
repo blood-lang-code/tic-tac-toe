@@ -1,0 +1,108 @@
+namespace site
+
+// Only document structure and navigation live here. The two canvases and the
+// accessibility layer belong to Blood's unmodified ui.web host.
+priv fn link(mut b: html.Buffer, url: str, title: str, style: html.Style) {
+    b.element_with("a", { mut t =>
+        t.attr("href", url)
+        t.attrs(html.Attrs.new().style(style))
+    }, { mut inner => inner.text(title) })
+}
+
+priv fn page() -> str fails { html.Error } {
+    let b = html.Buffer.new()
+    let body = html.Style.new()
+        .set("background", html.Css.Value.hex("#101012")?)
+        .set("color", html.Css.Value.hex("#f9f4e9")?)
+        .set("font-family", html.Css.Value.keyword("system-ui")?)
+        .set("max-width", html.Css.Value.px(1080.0))
+        .set("margin", html.Css.Value.keyword("auto")?)
+    let strip = html.Style.new()
+        .set("display", html.Css.Value.keyword("flex")?)
+        .set("padding", html.Css.Value.px(14.0))
+        .set("align-items", html.Css.Value.keyword("center")?)
+        .set("justify-content", html.Css.Value.keyword("space-between")?)
+        .set("flex-wrap", html.Css.Value.keyword("wrap")?)
+        .set("gap", html.Css.Value.px(8.0))
+    let nav = html.Style.new()
+        .set("color", html.Css.Value.hex("#d7d4d0")?)
+        .set("font-size", html.Css.Value.px(13.0))
+        .set("font-weight", html.Css.Value.number(600.0))
+        .set("text-decoration", html.Css.Value.keyword("none")?)
+    let surface = html.Style.new()
+        .set("height", html.Css.Value.vh(87.0))
+        .set("min-height", html.Css.Value.px(620.0))
+        .set("max-height", html.Css.Value.px(850.0))
+        .set("touch-action", html.Css.Value.keyword("pan-y")?)
+        .set("user-select", html.Css.Value.keyword("none")?)
+        .set("cursor", html.Css.Value.keyword("pointer")?)
+        .set("overflow", html.Css.Value.keyword("hidden")?)
+    let repo = "https://github.com/blood-lang-code/tic-tac-toe"
+    b.doctype()
+    b.open("html", [("lang", "en")])
+    b.open("head", [])
+    b.void_element("meta", [("charset", "utf-8")])
+    b.void_element("meta", [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
+    b.element("title", [], "Tic Tac Toe · Blood Lang Code")
+    b.close("head")
+    let host = html.Url.parse("host.js")?
+    b.element_with("body", { mut t => t.attrs(html.Attrs.new().style(body)) }, { mut doc =>
+        doc.element_with("header", { mut t => t.attrs(html.Attrs.new().style(strip)) }, { mut bar =>
+            link(mut bar, "https://blood-lang-code.github.io/", "← Blood Lang Code", nav)
+            link(mut bar, repo, "GitHub ↗", nav)
+        })
+        doc.element_with("main", { mut t =>
+            t.attr("id", "surface")
+            t.attr("aria-label", "Tic Tac Toe. Use Tab and Enter or keys 1 to 9. Press U to undo.")
+            t.attrs(html.Attrs.new().style(surface))
+        }, { mut game =>
+            for id in ["back", "labels"] {
+                game.element("canvas", [("id", id.clone()), ("aria-hidden", "true")], "")
+            }
+            game.element("div", [("id", "access")], "")
+            game.element("noscript", [], "Enable JavaScript and WebAssembly to use Blood’s browser host.")
+        })
+        doc.element("p", [("id", "error"), ("role", "alert"), ("hidden", "")], "")
+        doc.element_with("footer", { mut t => t.attrs(html.Attrs.new().style(strip)) }, { mut bar =>
+            link(mut bar, "https://blood-lang.org/", "Built entirely with Blood", nav)
+            link(mut bar, "$repo/blob/main/INDICES.md", "Engineering notes ↗", nav)
+        })
+        doc.script_src(host, html.Attrs.new().set("type", "module"))
+    })
+
+    b.close("html")
+    b.finish_strict()?.into_str()
+}
+
+priv fn copy(source: str, target: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let content = std.sys.Fs.read(source)?
+    assert !content.is_empty()
+    std.sys.Fs.write("public/$target", content)?
+}
+
+pub fn main() needs { std.sys.Fs } fails { std.sys.IoError, html.Error } {
+    std.sys.Fs.make_dir_all("public")?
+    let module = std.sys.Fs.read("public/surface.wasm")?
+    assert module.len() > 8 && module[0] == 0 && module[1] == 97 && module[2] == 115 && module[3] == 109
+    for file in ["host.js", "window.js", "render.js", "abi.js", "editor.js", "trap.js"] {
+        copy("pkg/ui/web/js/$file", file)?
+    }
+    copy("pkg/ui/linux/shaders.wgsl.inc", "ui.wgsl")?
+    copy("pkg/BLOOD-LICENSE", "BLOOD-LICENSE.txt")?
+    copy("LICENSE", "LICENSE.txt")?
+    let shell = page()?
+    // Keep old filenames reachable. All entry points boot the same fresh in-memory model.
+    for stem in ["index", "index-o", "medium", "medium-o", "perfect", "perfect-o", "local"] {
+        for suffix in ["", "-10", "-01", "-11"] {
+            std.sys.write_text("public/$stem$suffix.html", shell)?
+        }
+    }
+}
+
+test "host uses the official entry point with accessible canvas layers and no experiment badge" {
+    let text = page()?
+    for id in ["surface", "access", "labels", "back", "host.js", "module", "INDICES.md"] {
+        assert text.contains(id)
+    }
+    assert !text.contains("Experiment 001") && !text.contains("#b0")
+}

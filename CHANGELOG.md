@@ -14,5 +14,6 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) an
 ### Changed
 
 - Renamed XOXOXO to Tic Tac Toe and moved the game to `/tic-tac-toe/`.
-- Replaced page and stylesheet templates with Blood element and style builders.
+- Moved the board, scoring and CPU to Blood UI and WebAssembly. Shipped only the official Blood browser runtime. Removed the experiment label from the game screen.
+- Added in-game Undo. Old page URLs open a fresh match. Browser history no longer tracks turns.
 - Separated pull request checks from publishing. Only a successful build on the main branch can update the live game.

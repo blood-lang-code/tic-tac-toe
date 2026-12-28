@@ -1,6 +1,6 @@
 Package {
     name: "ttt"
     version: "0.1.0"
-    entry: "ttt.main"
-    toolchain: "0.0.25"
+    deps: [Dep { name: "ui", allow_ffi: true }, Dep { name: "ui.web" }, Dep { name: "motion" }]
+    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*"] }
 }

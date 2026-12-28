@@ -1,185 +1,238 @@
 namespace ttt
 
-// Serialize one rule from a typed selector and a list of property pairs.
-// Selector and theme inputs are compiler-owned constants, never URL data.
-priv enum Selector {
-    All, Element(Tag), Class(str), Hover(str), Focus, Active, HideOpening,
-    Inside(str, str), Strike, From, To
+// Sizes are in logical points. The official host supplies device scale and motion preferences.
+priv fn red() -> ui.Color { ui.Color.srgb(255, 77, 88, 1.0) }
+priv fn milk() -> ui.Color { ui.Color.srgb(249, 244, 233, 1.0) }
+priv fn dim() -> ui.Color { ui.Color.srgb(191, 188, 195, 1.0) }
+priv fn ink() -> ui.Color { ui.Color.srgb(16, 16, 18, 1.0) }
+priv fn tile() -> ui.Color { ui.Color.srgb(30, 30, 34, 1.0) }
+priv fn edge() -> ui.Color { ui.Color.srgb(56, 55, 62, 1.0) }
+priv fn tint() -> ui.Color { ui.Color.srgb(58, 32, 37, 1.0) }
+
+priv fn label(mut v: ui.View<Msg>, key: str, value: str, size: f32, tone: ui.Color, face: u8) {
+    let style = v.style(ui.Style { color: .Some(tone), font: ui.Font.sized(size, face) })
+    v.text(key, value, style)
 }
 
-priv fn selector(s: Selector) -> str {
-    match s {
-        .All => "*", .Element(t) => token(t), .Class(c) => ".$c",
-        .Hover(c) => ".$c:hover", .Focus => "${token(.Link)}:focus-visible",
-        .Active => ".position:target", .HideOpening => "${selector(.Active)}~${selector(.Class("initial"))}",
-        .Inside(a, b) => ".$a .$b", .Strike => ".strike ${token(.Line)}",
-        .From => "from", .To => "to",
+priv fn button(mut v: ui.View<Msg>, key: str, title: str, width: ui.Sizing, active: bool, msg: Msg) {
+    let style = v.style(ui.Style {
+        bg: .Some(if active { red() } else { tile() })
+        color: .Some(if active { ink() } else { milk() })
+        hover_bg: .Some(if active { ui.Color.srgb(255, 107, 115, 1.0) } else { edge() })
+        pressed_bg: .Some(if active { red() } else { tint() })
+        radius: 10.0, pad: ui.Insets.all(0.0)
+        font: ui.Font.aligned(13.0, ui.FACE_BOLD, .Center)
+    })
+    v.button_box(key, title, width, .Fixed(44.0), style, msg)
+}
+
+priv fn choice(mut v: ui.View<Msg>, key: str, title: str, width: ui.Sizing, selected: bool, msg: Msg) {
+    button(mut v, key, title, width, selected, msg)
+    v.describe(if selected { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+}
+
+priv fn point(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+priv fn mark(mut c: ui.canvas.Ctx, x: f32, y: f32, r: f32, cross: bool, hue: ui.Color) {
+    let stroke = ui.canvas.StrokeStyle { ink: hue, width: r * 0.43, caps: ui.CAP_ROUND }
+    if cross {
+        let d = r * 0.89
+        c.line(point(x-d, y-d), point(x+d, y+d), stroke)
+        c.line(point(x+d, y-d), point(x-d, y+d), stroke)
+    } else {
+        c.arc(point(x, y), r, 0.0, 6.283185, stroke)
     }
 }
 
-priv fn rule(mut sheet: str, s: Selector, props: [(str, str)]) {
-    sheet.push(selector(s))
-    sheet.push("{")
-    for p in props {
-        sheet.push(p.0)
-        sheet.push(":")
-        sheet.push(p.1)
-        sheet.push(";")
+priv fn logo(mut v: ui.View<Msg>, r: f32) {
+    v.canvas("emblem", ui.Size { w: r*5.9, h: r*2.8 }) { mut c, _ =>
+        mark(mut c, r*1.3, r*1.5, r, true, tint())
+        mark(mut c, r*4.5, r*1.5, r, false, edge())
+        mark(mut c, r*1.2, r*1.3, r, true, red())
+        mark(mut c, r*4.4, r*1.3, r, false, milk())
     }
-    sheet.push("}\n")
 }
 
-priv fn style(mut sheet: str, name: str, props: [(str, str)]) {
-    rule(mut sheet, .Class(name.clone()), props)
+priv fn gap(mut v: ui.View<Msg>, key: str, h: f32) {
+    v.spacer(key, .Fixed(1.0), .Fixed(h))
 }
 
-priv fn px(n: u64) -> str { "${n}px" }
-priv fn edge(color: str) -> str { "${px(1)} solid $color" }
-priv fn axes(a: u64, b: u64) -> str { "${px(a)} ${px(b)}" }
-priv fn media(mut sheet: str, feature: str, value: str) {
-    sheet.push("@media ($feature:$value){\n")
-}
-priv fn fluid(low: u64, mid: str, high: u64) -> str {
-    "clamp(${px(low)},$mid,${px(high)})"
-}
-
-priv const PAPER: str = "#f9f4e9"
-priv const RED: str = "#ff4655"
-priv const SOFT: str = "#b9b6bb"
-priv const INK: str = "#101012"
-priv const SEAM: str = "#333336"
-priv const TILE: str = "#1d1d21"
-
-priv fn frame(mut s: str) {
-    rule(mut s, .All, [("box-sizing", "border-box"), ("margin", "0")])
-    rule(mut s, .Element(.Body), [
-        ("background", INK), ("color", PAPER), ("font-family", std.text.join(["Arial","Helvetica","sans-serif"], ",")),
-        ("max-width", px(1120)), ("width", "90%"), ("min-height", "100svh"),
-        ("display", "flex"), ("flex-direction", "column"), ("margin-inline", "auto"),
-    ])
-    rule(mut s, .Element(.Link), [("color", "inherit"), ("text-decoration", "none"), ("touch-action", "manipulation")])
-    rule(mut s, .Focus, [("outline", "${px(3)} solid $PAPER"), ("outline-offset", px(3))])
-    for c in ["bar", "actions", "scores", "sides", "score", "choices"] {
-        style(mut s, c, [("display", "flex"), ("align-items", "center"), ("gap", px(10))])
+priv fn setup(s: Model, mut v: ui.View<Msg>, width: f32, compact: bool) {
+    let solo = s.mode != .Local
+    v.col("settings", ui.Box { w: .Fixed(width) }) { mut v =>
+        if !compact { logo(mut v, 29.0); gap(mut v, "top", 24.0) }
+        v.row("identity", ui.Box { align: .Center, h: .Fixed(if compact { 45.0 } else { 82.0 }) }) { mut v =>
+            label(mut v, "title", "Tic Tac Toe", if compact { 34.0 } else { width*0.159 }, milk(), ui.FACE_BOLD)
+            v.describe_heading()
+            if compact { v.space(); logo(mut v, 12.0) }
+        }
+        label(mut v, "rules", "Three in a row. First to two wins.", if compact { 14.0 } else { 17.0 }, dim(), ui.FACE_REGULAR)
+        gap(mut v, "below-rule", if compact { 14.0 } else { 32.0 })
+        v.row("opponent", ui.Box { gap: 5.0, h: .Fixed(44.0) }) { mut v =>
+            choice(mut v, "solo", "Vs CPU", .Fill, solo, .Opponent(if solo { s.mode } else { .Easy }))
+            choice(mut v, "local", "2 players", .Fill, !solo, .Opponent(.Local))
+        }
+        gap(mut v, "below-mode", if compact { 10.0 } else { 20.0 })
+        if solo {
+            if !compact {
+                label(mut v, "level", "DIFFICULTY", 13.0, dim(), ui.FACE_MONO)
+                gap(mut v, "below-level", 10.0)
+            }
+            v.row("difficulty", ui.Box { gap: 5.0, h: .Fixed(44.0) }) { mut v =>
+                choice(mut v, "easy", "Easy", .Fill, s.mode == .Easy, .Opponent(.Easy))
+                choice(mut v, "medium", "Medium", .Fill, s.mode == .Medium, .Opponent(.Medium))
+                choice(mut v, "perfect", "Unbeatable", .Fill, s.mode == .Perfect, .Opponent(.Perfect))
+            }
+            gap(mut v, "below-difficulty", if compact { 10.0 } else { 18.0 })
+            v.row("symbol", ui.Box { align: .Center, gap: 6.0, h: .Fixed(44.0) }) { mut v =>
+                label(mut v, "caption", "Play as", 15.0, dim(), ui.FACE_MEDIUM)
+                v.space()
+                choice(mut v, "cross", "X", .Fixed(54.0), s.human_x, .Symbol(true))
+                choice(mut v, "ring", "O", .Fixed(54.0), !s.human_x, .Symbol(false))
+            }
+        } else {
+            label(mut v, "local-help", "Pass the device after each move.", 15.0, dim(), ui.FACE_MEDIUM)
+        }
     }
-    for c in ["bar", "scores", "actions"] {
-        style(mut s, c, [("justify-content", "space-between")])
-    }
-    style(mut s, "bar", [("padding", axes(24, 0)), ("font-size", px(14)), ("color", SOFT)])
-    rule(mut s, .Element(.Header), [("border-bottom", edge(SEAM))])
-    rule(mut s, .Element(.Footer), [("border-top", edge(SEAM))])
-    style(mut s, "brand", [("font-weight", "700"), ("color", PAPER), ("font-size", px(17)), ("letter-spacing", "-0.04em")])
-    for c in ["repo", "brand", "notes", "credit", "reset", "restart"] {
-        rule(mut s, .Hover(c.clone()), [("color", RED)])
-    }
-    style(mut s, "stage", [
-        ("flex", "1"), ("display", "flex"), ("align-items", "center"),
-        ("justify-content", "space-around"), ("gap", "6%"), ("padding", axes(44, 0)),
-    ])
-    style(mut s, "setup", [("width", "39%"), ("max-width", px(386))])
-    style(mut s, "play", [("width", "51%"), ("max-width", px(495)), ("container-type", "inline-size")])
-    style(mut s, "emblem", [("width", "55%"), ("display", "block"), ("margin-bottom", px(31))])
-    for c in ["kicker", "label"] {
-        style(mut s, c, [("text-transform", "uppercase"), ("font-size", px(12)), ("font-weight", "700"),
-            ("color", SOFT), ("font-family", "monospace"), ("letter-spacing", "0.14em")])
-    }
-    style(mut s, "kicker", [("color", RED)])
-    style(mut s, "title", [
-        ("font-size", fluid(42, "5.7vw", 76)), ("line-height", "1.05"), ("letter-spacing", "-0.07em"),
-        ("margin", axes(10, 0)), ("font-weight", "900"), ("white-space", "nowrap"),
-    ])
-    style(mut s, "intro", [("color", SOFT), ("font-size", px(18)), ("line-height", "1.5"), ("margin-bottom", px(32))])
 }
 
-priv fn settings(mut s: str) {
-    style(mut s, "choices", [("border", edge(SEAM)), ("border-radius", px(13)),
-        ("background", "#171719"), ("gap", px(3)), ("padding", px(4))])
-    style(mut s, "choice", [("flex", "1"), ("min-width", "0"), ("padding", axes(14, 0)),
-        ("font-size", px(15)), ("font-weight", "700"), ("text-align", "center"),
-        ("border-radius", px(9)), ("color", SOFT)])
-    rule(mut s, .Hover("choice"), [("background", SEAM), ("color", PAPER)])
-    style(mut s, "selected", [("background", RED), ("color", INK)])
-    rule(mut s, .Hover("selected"), [("background", RED), ("color", INK)])
-    style(mut s, "label", [("margin-top", px(23)), ("margin-bottom", px(10))])
-    style(mut s, "sides", [("margin-top", px(20)), ("font-size", px(15))])
-    style(mut s, "muted", [("color", SOFT), ("flex", "1")])
-    rule(mut s, .Inside("sides", "choice"), [("max-width", px(54)), ("border", edge(SEAM)), ("font-size", px(17)), ("padding", axes(11, 0))])
-    rule(mut s, .Inside("sides", "selected"), [("color", PAPER), ("border-color", RED), ("background", "#361b20")])
-    style(mut s, "instruction", [("margin-top", px(24)), ("color", SOFT), ("line-height", "1.5")])
+priv const NAMES: [str; 9] = ["Top left", "Top middle", "Top right", "Middle left", "Center",
+    "Middle right", "Bottom left", "Bottom middle", "Bottom right"]
+
+priv fn cell(s: Model, mut v: ui.View<Msg>, i: u64, side: f32) {
+    let mask = 1u64 << i
+    let x = (s.board.x & mask) != 0
+    let o = (s.board.o & mask) != 0
+    let won = (s.board.line() & mask) != 0
+    let locked = x || o || s.board.over()
+    let name = if x { "${NAMES[i]}, X" } else if o { "${NAMES[i]}, O" } else { NAMES[i].clone() }
+    let bg = if won { tint() } else { tile() }
+    // The accessible button carries the location. The drawing above it carries the mark.
+    let box = v.style(ui.Style {
+        bg: .Some(bg), hover_bg: .Some(if locked { bg } else { edge() })
+        pressed_bg: .Some(tint()), color: .Some(ui.Color.clear())
+        hover_color: .Some(ui.Color.clear()), pressed_color: .Some(ui.Color.clear())
+        border: .Some(if won { red() } else { edge() }), border_w: 1.0
+        pad: ui.Insets.all(0.0), radius: side*0.11, font: ui.Font.sized(1.0, ui.FACE_REGULAR)
+    })
+    v.button_box("cell$i", name, .Fixed(side), .Fixed(side), box, .Play(mask))
+    if locked { v.describe(ui.DISABLED, "") }
 }
 
-priv fn board_styles(mut s: str) {
-    style(mut s, "position", [("display", "none"), ("outline", "none"), ("scroll-margin-top", "100vh")])
-    style(mut s, "initial", [("display", "block")])
-    rule(mut s, .Active, [("display", "block")])
-    rule(mut s, .HideOpening, [("display", "none")])
-    style(mut s, "scores", [("min-height", px(59)), ("padding-bottom", px(16))])
-    style(mut s, "score", [("font-size", px(15)), ("color", SOFT), ("gap", px(7))])
-    style(mut s, "points", [("font-size", px(23)), ("font-weight", "700"), ("color", PAPER)])
-    style(mut s, "symbol", [("font-weight", "900"), ("font-size", px(23))])
-    style(mut s, "status", [("color", PAPER), ("text-align", "center"), ("font-size", fluid(15, "4.2cqw", 21)), ("letter-spacing", "-0.035em")])
-    let tracks = "repeat(3,1fr)"
-    style(mut s, "board", [
-        ("display", "grid"), ("grid-template-columns", tracks.clone()), ("grid-template-rows", tracks),
-        ("gap", "2.2%"), ("aspect-ratio", "1"), ("position", "relative"),
-    ])
-    style(mut s, "cell", [
-        ("background", TILE), ("display", "grid"), ("place-items", "center"),
-        ("font-weight", "900"), ("font-size", "22cqw"), ("line-height", "1"),
-        ("border", edge("#343438")), ("border-radius", "12%"), ("user-select", "none"),
-        ("-webkit-text-stroke", "0.035em"),
-    ])
-    style(mut s, "X", [("color", RED)])
-    style(mut s, "O", [("color", PAPER)])
-    style(mut s, "empty", [("color", "transparent")])
-    style(mut s, "won", [("background", "#381e23"), ("border-color", "#b94350")])
-    style(mut s, "strike", [("position", "absolute"), ("inset", "0"), ("width", "100%"), ("pointer-events", "none")])
-    style(mut s, "actions", [("margin-top", px(20)), ("font-size", px(15))])
-    for c in ["next", "restart", "reset"] {
-        style(mut s, c, [("padding", axes(14, 0)), ("font-weight", "700"), ("border-radius", px(10))])
+priv fn xy(i: u64, step: f32, r: f32) -> ui.canvas.Pt {
+    point((i%3).to_f32()*step+r, (i/3).to_f32()*step+r)
+}
+
+priv fn marks(b: Board, mut v: ui.View<Msg>, side: f32, size: f32) {
+    let progress = v.spring("strike", if b.line() == 0 { 0.0 } else { 1.0 }, motion.SETTLE)
+    let step = side + 8.0
+    let last = if b.cross() { b.o } else { b.x }
+    let stroke = ui.canvas.StrokeStyle {
+        width: side*0.047, ink: if b.cross() { milk() } else { red() }, caps: ui.CAP_ROUND
     }
-    style(mut s, "restart", [("background", TILE), ("padding", axes(14, 20))])
-    style(mut s, "reset", [("color", SOFT)])
-    style(mut s, "next", [("background", RED), ("color", INK), ("padding", axes(14, 20))])
-    rule(mut s, .Hover("next"), [("background", PAPER)])
-    media(mut s, "hover", "hover")
-    rule(mut s, .Hover("empty"), [("background", "#2c2b30"), ("border-color", "#77747b"), ("color", "#77747b")])
-    s.push("}\n")
-    media(mut s, "prefers-reduced-motion", "no-preference")
-    s.push("@keyframes draw")
-    s.push("{")
-    rule(mut s, .From, [("stroke-dashoffset", "420")])
-    rule(mut s, .To, [("stroke-dashoffset", "0")])
-    s.push("}")
-    rule(mut s, .Strike, [("stroke-dasharray", "420"), ("animation-name", "draw"), ("animation-duration", "400ms")])
-    style(mut s, "cell", [("transition-duration", "125ms"), ("transition-property", "background-color")])
-    s.push("}\n")
+    v.canvas("marks", ui.Size { w: size, h: size }) { mut c, _ =>
+        for i in 0u64..9 {
+            let mask = 1u64 << i
+            if !b.open(mask) {
+                let p = xy(i, step, side*0.5)
+                let x = (b.x & mask) != 0
+                mark(mut c, p.x, p.y, side*0.235, x, if x { red() } else { milk() })
+            }
+        }
+        for line in LINES {
+            if (last & line) != line { continue }
+            let a: u64 = 0
+            let z: u64 = 8
+            while (line & (1u64 << a)) == 0 { a += 1 }
+            while (line & (1u64 << z)) == 0 { z -= 1 }
+            let from = xy(a, step, side*0.5)
+            let to = xy(z, step, side*0.5)
+            c.line(from, point(from.x+(to.x-from.x)*progress, from.y+(to.y-from.y)*progress), stroke)
+        }
+    }
 }
 
-priv fn theme() -> str {
-    let s = ""
-    frame(mut s)
-    settings(mut s)
-    board_styles(mut s)
-    media(mut s, "max-width", px(920))
-    style(mut s, "name", [("display", "none")])
-    style(mut s, "choice", [("font-size", px(14))])
-    s.push("}\n")
-    media(mut s, "max-width", px(760))
-    style(mut s, "bar", [("padding", axes(16, 0)), ("font-size", px(13))])
-    style(mut s, "brand", [("font-size", px(15))])
-    style(mut s, "stage", [("flex-direction", "column"), ("gap", px(12)), ("padding", axes(25, 0)), ("justify-content", "center")])
-    for c in ["setup", "play"] { style(mut s, c, [("width", "100%"), ("max-width", px(414))]) }
-    style(mut s, "emblem", [("float", "right"), ("width", "24%"), ("margin", axes(10, 0))])
-    style(mut s, "title", [("font-size", fluid(32, "10vw", 48)), ("margin", axes(6, 0))])
-    style(mut s, "intro", [("font-size", px(14)), ("margin-bottom", px(12))])
-    style(mut s, "choices", [("padding", px(3)), ("margin-top", px(7))])
-    style(mut s, "label", [("display", "none")])
-    style(mut s, "sides", [("margin-top", px(8))])
-    style(mut s, "choice", [("font-size", px(14)), ("padding", axes(12, 0))])
-    style(mut s, "instruction", [("font-size", px(14)), ("margin-top", px(10))])
-    style(mut s, "scores", [("min-height", px(42)), ("padding-bottom", px(8))])
-    style(mut s, "actions", [("margin-top", px(10)), ("font-size", px(14))])
-    s.push("}\n")
-    s
+priv fn play(s: Model, mut v: ui.View<Msg>, size: f32) {
+    let side = (size - 16.0)/3.0
+    v.col("match", ui.Box { w: .Fixed(size), gap: 12.0 }) { mut v =>
+        v.row("scores", ui.Box { align: .Center, h: .Fixed(32.0) }) { mut v =>
+            let x = if size < 420.0 { "X" } else if s.mode == .Local { "X  P1" } else if s.human_x { "X  You" } else { "X  CPU" }
+            let o = if size < 420.0 { "O" } else if s.mode == .Local { "P2  O" } else if s.human_x { "CPU  O" } else { "You  O" }
+            label(mut v, "x", "$x   ${s.xs}", 17.0, red(), ui.FACE_BOLD)
+            v.space()
+            label(mut v, "turn", status(s), if size < 400.0 { 16.0 } else { 19.0 }, milk(), ui.FACE_BOLD)
+            v.describe_live_polite()
+            v.space()
+            label(mut v, "o", "${s.os}   $o", 17.0, milk(), ui.FACE_BOLD)
+        }
+        v.stack("board", ui.Box { w: .Fixed(size), h: .Fixed(size) }) { mut v =>
+            v.col("grid", ui.Box { gap: 8.0 }) { mut v =>
+                for row in 0u64..3 {
+                    v.row_ix(row, ui.Box { h: .Fixed(side), gap: 8.0 }) { mut v =>
+                        for col in 0u64..3 { cell(s, mut v, row*3+col, side) }
+                    }
+                }
+            }
+            marks(s.board, mut v, side, size)
+        }
+        v.row("actions", ui.Box { gap: 6.0, h: .Fixed(44.0) }) { mut v =>
+            button(mut v, "round", action(s), .Fixed(size*0.39), s.board.over(), .Round)
+            button(mut v, "undo", "Undo", .Fill, false, .Undo)
+            if s.turns == 0 { v.describe(ui.DISABLED, "") }
+            button(mut v, "reset", "Reset score", .Fixed(size*0.34), false, .Reset)
+        }
+    }
+}
+
+pub fn draw(s: Model, mut v: ui.View<Msg>) {
+    let w = v.width()
+    let h = v.height()
+    for i in 0u64..9 { v.key(.Char { ch: 49u32 + i.to_u32() }, ui.Mods {}, .Play(1u64 << i)) }
+    v.key(.Char { ch: 117 }, ui.Mods {}, .Undo)
+    v.col("game", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+        if w >= 800.0 {
+            let side = std.num.min(488.0, std.num.min(w*0.46, h-128.0))
+            v.row("desktop", ui.Box { align: .Center, justify: .Center, gap: w*0.10 }) { mut v =>
+                setup(s, mut v, w*0.365, false)
+                play(s, mut v, side)
+            }
+        } else {
+            let width = std.num.min(430.0, w-28.0)
+            let side = std.num.min(width, h - (if s.mode == .Local { 284.0 } else { 360.0 }))
+            setup(s, mut v, width, true)
+            gap(mut v, "split", 16.0)
+            play(s, mut v, side)
+        }
+    }
+}
+
+// Exercise the actual host boundary with device-independent pointer coordinates.
+test "browser surface maps the center square on phones and desktops" {
+    for width in [320.0f32, 390.0, 820.0, 1080.0] {
+        let height: f32 = if width == 390.0 { 720.0 } else { 620.0 }
+        let surface = ui.web.Surface.open<Msg>(width, height, true)
+        let s = Model {}
+        let frame = surface.step_with(mut s, 1, 0, 0, 0, 0, draw, on)
+        assert frame.controls == 19 && frame.strokes > 0
+        let id = ui.key("game").child(if width < 800.0 { "match" } else { "desktop" })
+        let root = if width < 800.0 { id } else { id.child("match") }
+        let center = root.child("board").child("grid").index(1).child("cell4").bits
+        let cx: i32 = 0
+        let cy: i32 = 0
+        for node in surface.controls {
+            assert node.w >= 42.0 && node.h >= 42.0
+            assert node.x >= -0.5 && node.x + node.w <= width + 0.5
+            assert node.y >= -0.5 && node.y + node.h <= height + 0.5
+            if node.id == center {
+                cx = ((node.x + node.w*0.5)*16.0).to_i32()
+                cy = ((node.y + node.h*0.5)*16.0).to_i32()
+            }
+        }
+        assert cx > 0 && cy > 0
+        let _ = surface.step_with(mut s, 1000, ui.engine.EV_DOWN, 0, cx, cy, draw, on)
+        let _ = surface.step_with(mut s, 2000, ui.engine.EV_UP, 0, cx, cy, draw, on)
+        assert s.board.x == 16 && s.board.o == 1 && s.turns == 1
+        let resized = surface.step_with(mut s, 3000, ui.engine.EV_RESIZE, 0, 360*16, 680*16, draw, on)
+        assert resized.controls == 19 && s.board.moves == 2
+    }
 }

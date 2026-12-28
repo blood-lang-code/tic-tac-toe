@@ -11,11 +11,11 @@
 | Manual run | Adds native guard tests. Selecting `main` also publishes the result. |
 | Stable version tag | Checks the tagged revision and calls the [release workflow](../.github/workflows/release.yml). The live site stays on `main`. |
 
-The build verifies the pinned Linux archive digest and compiler version. In parallel, the repository job checks allowed file types, whitespace and local Markdown links. Only successful runs of both jobs can publish. The generated site must contain a nonempty `public/index.html`. The deployment job requests the published URL. Follow up with the [browser checks](testing.md) to verify actual gameplay.
+The build verifies the pinned Linux archive digest and compiler version. In parallel, the repository job checks allowed file types, whitespace and local Markdown links. Only successful runs of both jobs can publish. CI verifies both archive digests, builds the Wasm module and generates its host. It compares the six shipped JS files and shader with upstream originals. Deployment checks both the public URL and the Wasm URL. Follow up with the [browser checks](testing.md) to verify actual gameplay.
 
 ## Roll back
 
-Find the last working commit in the [workflow history](https://github.com/blood-lang-code/tic-tac-toe/actions/workflows/pages.yml). Revert the faulty change in a new pull request, including any associated manifest or workflow edits. Merge the tested revert to `main`. Check the resulting deployment URL, start a fresh game and replay the failing move. Keep the history and any existing release tags intact.
+Find the last working commit in the [workflow history](https://github.com/blood-lang-code/tic-tac-toe/actions/workflows/pages.yml). Revert the faulty change in a new pull request, including any associated manifest or workflow edits. Merge the tested revert to `main`. Keep the host and Wasm artifacts from the same build. Check the resulting deployment URL, start a fresh game and replay the failing move. Keep the history and any existing release tags intact.
 
 ## Release a reviewed build
 

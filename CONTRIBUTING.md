@@ -8,16 +8,17 @@ Fork the repository, branch from the current `main` and name the branch for the 
 
 ## Set up Blood
 
-Follow the [official installation guide](https://github.com/anomalyco/blood/tree/v0.0.25#readme) for your platform and use Blood 0.0.25 with Clang 16 or newer. The [package manifest](package.blood) pins this compiler. Check `blood --version` and `clang --version` before starting. There are no application dependencies to install.
+Follow the [development guide](docs/development.md) to install Blood 0.0.25, Clang, wasm-ld and the pinned source packages. [workspace.blood](workspace.blood) selects the compiler and packages.
 
 | File | Responsibility |
 | --- | --- |
-| [engine.blood](engine.blood) | Board legality, wins, move selection and search |
-| [main.blood](main.blood) | Views, game links and match scoring |
-| [web.blood](web.blood) | Document serialization |
-| [theme.blood](theme.blood) | Visual rules and responsive layout |
+| [engine.blood](engine.blood) | Board rules, minimax and independent outcome tests |
+| [main.blood](main.blood) | Match model, messages, scoring and undo |
+| [theme.blood](theme.blood) | Blood UI controls, drawing, motion and surface tests |
+| [web.blood](web.blood) | WebAssembly exports for the official browser runtime |
+| [site/main.blood](site/main.blood) | Typed host document, original runtime assets and licenses |
 
-Use Blood for all application logic, UI, tests and application tooling. Build views with typed elements and styles. Do not paste markup, stylesheets or scripts into source strings. Keep CI limited to invoking tools and publishing artifacts. Exclude generated files in `public/` from commits.
+Write all application logic, UI, tests and tooling in Blood. Use the upstream UI and HTML packages. Do not add custom JavaScript, inline event handlers, markup templates, stylesheets or a framework. Only unmodified Blood browser modules and the official shader are permitted. Leave `pkg/` and `public/` out of commits.
 
 Use explicit `pub` or `priv`, preserve the existing namespace, handle fallible I/O explicitly and keep board transitions deterministic. Follow the [versioned Blood guide for agents](https://github.com/anomalyco/blood/blob/v0.0.25/skills/blood/SKILL.md). Blood 0.0.25 has no standalone formatting command. Match the surrounding style and check whitespace before submission.
 
@@ -26,13 +27,15 @@ Use explicit `pub` or `priv`, preserve the existing namespace, handle fallible I
 Add a small regression test beside the behavior you changed. Include one failing example that would have caught the original defect. For AI changes, keep exhaustive checks for both human symbols. From the repository root, run these commands.
 
 ```sh
-blood test --engine native
-blood check
-blood lint
-blood run --release
+blood test --engine native engine.blood main.blood theme.blood web.blood site/main.blood
+blood check engine.blood main.blood theme.blood web.blood site/main.blood
+blood lint engine.blood main.blood theme.blood web.blood site/main.blood
+mkdir -p public
+blood build ttt --emit cdylib --target wasm32 --release -o public/surface.wasm
+blood run site --release
 ```
 
-Open `public/index.html`. Exercise the affected modes, play a round to completion, check the next round and reset the score. For UI changes, verify keyboard navigation and a narrow touch layout, then attach screenshots to the pull request. Check that links still work under `/tic-tac-toe/`.
+Serve `public/` over HTTP and follow the [browser checklist](docs/testing.md). Check the deployed subpath, both symbols and phone layouts. Include screenshots for UI changes.
 
 ## Ready for review
 

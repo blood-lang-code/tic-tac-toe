@@ -1,241 +1,125 @@
 namespace ttt
 
-// A path identifies a ruleset and the score at the start of a round.
-// A fragment selects a position. No cookie or network write is involved.
-@derive(Copy, Eq)
-priv struct Match {
-    priv mode: Mode
-    priv human_x: bool = true
-    priv x: u64 = 0
-    priv o: u64 = 0
+// One snapshot per human action. A CPU reply is undone with its human move.
+priv struct Model {
+    board: Board = Board {}
+    mode: Mode = .Easy
+    human_x: bool = true
+    xs: u64 = 0
+    os: u64 = 0
+    history: [Board; 9] = [Board {}; 9]
+    turns: u64 = 0
 }
 
-priv fn filename(m: Match) -> str {
-    let slug = match m.mode {
-        .Easy => "index", .Medium => "medium", .Perfect => "perfect", .Local => "local",
-    }
-    if !m.human_x && m.mode != .Local { slug.push("-o") }
-    if m.x + m.o != 0 { slug.push("-${m.x}${m.o}") }
-    "$slug.html"
+@derive(Copy)
+priv enum Msg { Play(u64), Opponent(Mode), Symbol(bool), Round, Reset, Undo }
+
+priv fn start(mode: Mode, human_x: bool) -> Model {
+    Model { mode, human_x, board: first(mode, human_x) }
 }
 
-priv fn reset(m: Match) -> Match { Match { x: 0, o: 0, ..m } }
-priv fn result(m: Match, b: Board) -> Match {
-    if b.line() == 0 { return m }
-    if b.cross() { return Match { o: m.o + 1, ..m } }
-    Match { x: m.x + 1, ..m }
-}
-priv fn complete(m: Match) -> bool { m.x == 2 || m.o == 2 }
-
-priv fn choice(mut out: str, m: Match, mode: Mode, human_x: bool, label: str) {
-    let next = Match { mode, human_x }
-    if reset(m) == next {
-        open_tag(mut out, .Span, [("class", "choice selected"), ("aria-current", "true")])
-        out.push(escape(label))
-        close_tag(mut out, .Span)
-    } else {
-        link(mut out, "choice", filename(next), label)
-    }
-}
-
-priv fn options(mut out: str, m: Match) {
-    let solo = if m.mode == .Local { Mode.Easy } else { m.mode }
-    open_tag(mut out, .Nav, [("class", "choices"), ("aria-label", "Opponent")])
-    choice(mut out, m, solo, m.human_x, "Vs CPU")
-    choice(mut out, m, .Local, true, "2 players")
-    close_tag(mut out, .Nav)
-    if m.mode == .Local {
-        text(mut out, .Paragraph, "instruction", "Pass the device after each move. X plays first.")
-        return
-    }
-    text(mut out, .Paragraph, "label", "Difficulty")
-    open_tag(mut out, .Nav, [("class", "choices"), ("aria-label", "Difficulty")])
-    choice(mut out, m, .Easy, m.human_x, "Easy")
-    choice(mut out, m, .Medium, m.human_x, "Medium")
-    choice(mut out, m, .Perfect, m.human_x, "Unbeatable")
-    close_tag(mut out, .Nav)
-    open_tag(mut out, .Nav, [("class", "sides"), ("aria-label", "Your symbol")])
-    text(mut out, .Span, "muted", "Play as")
-    choice(mut out, m, m.mode, true, "X")
-    choice(mut out, m, m.mode, false, "O")
-    close_tag(mut out, .Nav)
-}
-
-priv fn player(m: Match, x: bool) -> str {
-    if m.mode == .Local { return if x { "Player 1" } else { "Player 2" } }
-    if m.human_x == x { "You" } else { "CPU" }
-}
-
-priv fn message(m: Match, b: Board) -> str {
-    if !b.over() {
-        if m.mode == .Local { return if b.cross() { "X’s turn" } else { "O’s turn" } }
-        return "Your turn"
-    }
-    if b.line() == 0 { return "Draw" }
-    let who = if m.mode == .Local { if b.cross() { "O" } else { "X" } } else { player(m, !b.cross()) }
-    let subject = if who == "You" { "You win" } else { "$who wins" }
-    if complete(result(m, b)) { "$subject the match" } else { "$subject" }
-}
-
-priv fn counter(mut out: str, m: Match, x: bool) {
-    let mark = if x { "X" } else { "O" }
-    let points = if x { m.x } else { m.o }
-    group(mut out, .Div, "score")
-    text(mut out, .Span, "symbol $mark", mark)
-    text(mut out, .Span, "name", player(m, x))
-    text(mut out, .Span, "points", "$points")
-    close_tag(mut out, .Div)
-}
-
-priv fn winning_lines(mut out: str, b: Board) {
-    if b.line() == 0 { return }
-    open_tag(mut out, .Svg, [("class", "strike"), ("viewBox", "0 0 300 300"), ("aria-hidden", "true")])
-    let color = if b.cross() { "#fff3de" } else { "#ff404d" }
-    let marks = if b.cross() { b.o } else { b.x }
-    for i in 0..3u64 {
-        let p = 50 + i * 100
-        if (marks & LINES[i]) == LINES[i] { segment(mut out, 20, p, 280, p, color, 5) }
-        if (marks & LINES[i + 3]) == LINES[i + 3] { segment(mut out, p, 20, p, 280, color, 5) }
-    }
-    if (marks & 273) == 273 { segment(mut out, 22, 22, 278, 278, color, 5) }
-    if (marks & 84) == 84 { segment(mut out, 278, 22, 22, 278, color, 5) }
-    close_tag(mut out, .Svg)
-}
-
-priv const NAMES: [str; 9] = ["Top left", "Top middle", "Top right", "Middle left", "Center", "Middle right", "Bottom left", "Bottom middle", "Bottom right"]
-
-priv fn cells(mut out: str, m: Match, b: Board, mut memo: Map<u64, i64>) {
-    group(mut out, .Div, "board")
-    let line = b.line()
-    let turn = if b.cross() { "X" } else { "O" }
-    for i in 0..9u64 {
-        let bit = 1u64 << i
-        if !b.open(bit) {
-            let mark = if (b.x & bit) != 0 { "X" } else { "O" }
-            let style = if (line & bit) == 0 { "cell" } else { "cell won" }
-            open_tag(mut out, .Span, [("class", "$style $mark"), ("role", "img"), ("aria-label", "${NAMES[i]} $mark")])
-            out.push(mark)
-            close_tag(mut out, .Span)
-        } else if b.over() {
-            text(mut out, .Span, "cell", "")
-        } else {
-            let next = advance(b, bit, m.mode, mut memo)
-            open_tag(mut out, .Link, [("class", "cell empty $turn"), ("href", "#b${next.key()}"), ("aria-label", NAMES[i])])
-            out.push(turn)
-            close_tag(mut out, .Link)
-        }
-    }
-    winning_lines(mut out, b)
-    close_tag(mut out, .Div)
-}
-
-priv fn render(mut out: str, m: Match, b: Board, mut memo: Map<u64, i64>) {
-    let start = first(m.mode, m.human_x)
-    let cls = if b == start { "position initial" } else { "position" }
-    let after = result(m, b)
-    open_tag(mut out, .Article, [("class", cls), ("id", "b${b.key()}"), ("tabindex", "-1")])
-    group(mut out, .Div, "scores")
-    counter(mut out, after, true)
-    text(mut out, .Subhead, "status", message(m, b))
-    counter(mut out, after, false)
-    close_tag(mut out, .Div)
-    cells(mut out, m, b, mut memo)
-    group(mut out, .Div, "actions")
-    if complete(after) {
-        link(mut out, "next", filename(reset(m)), "Rematch")
-    } else if b.over() {
-        let action = if b.line() == 0 { "Replay round" } else { "Next round" }
-        link(mut out, "next", filename(after), action)
-    } else {
-        link(mut out, "restart", "#b${start.key()}", "Restart round")
-    }
-    link(mut out, "reset", filename(reset(m)), "Reset score")
-    close_tag(mut out, .Div)
-    close_tag(mut out, .Article)
-    out.push("\n")
-}
-
-priv fn shell(m: Match, styles: str) -> str {
-    let out = document(PageInfo { title: "Tic Tac Toe · Blood Lang Code", description: "Play a friend or the CPU. Three in a row wins the round. First to two wins the match." }, styles)
-    group(mut out, .Header, "bar")
-    link(mut out, "brand", "https://blood-lang-code.github.io/", "←  Blood Lang Code")
-    link(mut out, "repo", "https://github.com/blood-lang-code/tic-tac-toe", "GitHub ↗")
-    close_tag(mut out, .Header)
-    group(mut out, .Main, "stage")
-    group(mut out, .Section, "setup")
-    emblem(mut out)
-    text(mut out, .Paragraph, "kicker", "Experiment 001")
-    text(mut out, .Heading, "title", "Tic Tac Toe")
-    text(mut out, .Paragraph, "intro", "Three in a row. First to two wins.")
-    options(mut out, m)
-    close_tag(mut out, .Section)
-    open_tag(mut out, .Aside, [("class", "play"), ("aria-label", "Game board")])
-    out
-}
-
-priv fn page(m: Match, boards: Vec<Board>, styles: str, mut memo: Map<u64, i64>) -> str {
-    let out = shell(m, styles)
-    // The opening comes last, so the targeted position can hide it.
-    for i in 1..boards.len() { render(mut out, m, boards[i], mut memo) }
-    render(mut out, m, boards[0], mut memo)
-    close_tag(mut out, .Aside)
-    close_tag(mut out, .Main)
-    group(mut out, .Footer, "bar")
-    link(mut out, "credit", "https://blood-lang.org/", "Built entirely with Blood")
-    link(mut out, "notes", "https://github.com/blood-lang-code/tic-tac-toe/blob/main/INDICES.md", "Engineering notes ↗")
-    close_tag(mut out, .Footer)
-    finish(mut out)
-    out
-}
-
-pub fn main() needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.make_dir_all("public")?
-    let css = theme()
-    let memo: Map<u64, i64> = Map.new()
-    for mode in [Mode.Easy, Mode.Medium, Mode.Perfect, Mode.Local] {
-        for human_x in [true, false] {
-            if mode == .Local && !human_x { continue }
-            let boards = positions(mode, human_x, mut memo)
-            for score_id in 0..4u64 {
-                let m = Match { mode, human_x, x: score_id / 2, o: score_id % 2 }
-                let html = page(m, boards, css, mut memo)
-                std.sys.write_text("public/${filename(m)}", html)?
+priv fn change(mut s: Model, msg: Msg) {
+    match msg {
+        .Play(square) => {
+            if s.board.over() || !s.board.open(square) { return }
+            s.history[s.turns] = s.board
+            s.turns += 1
+            let memo: Map<u64, i64> = Map.new()
+            s.board = advance(s.board, square, s.mode, mut memo)
+            if s.board.line() != 0 {
+                if s.board.cross() { s.os += 1 } else { s.xs += 1 }
             }
+        }
+        .Undo => {
+            if s.turns == 0 { return }
+            if s.board.line() != 0 {
+                if s.board.cross() { s.os -= 1 } else { s.xs -= 1 }
+            }
+            s.turns -= 1
+            s.board = s.history[s.turns]
+        }
+        .Opponent(mode) => { if mode != s.mode { s = start(mode, s.human_x) } }
+        .Symbol(x) => { if x != s.human_x && s.mode != .Local { s = start(s.mode, x) } }
+        .Round => {
+            let fresh = start(s.mode, s.human_x)
+            if s.xs < 2 && s.os < 2 { fresh.xs = s.xs; fresh.os = s.os }
+            s = fresh
+        }
+        .Reset => s = start(s.mode, s.human_x)
+    }
+}
+
+// ui.web calls this reducer inside WebAssembly for every activation.
+pub fn on(mut s: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    change(mut s, msg)
+    move cmds
+}
+
+priv fn status(s: Model) -> str {
+    if !s.board.over() {
+        if s.mode != .Local { return "Your turn" }
+        return if s.board.cross() { "X’s turn" } else { "O’s turn" }
+    }
+    if s.board.line() == 0 { return "Draw" }
+    let x = !s.board.cross()
+    let result = if s.mode == .Local {
+        if x { "X wins" } else { "O wins" }
+    } else if x == s.human_x { "You win" } else { "CPU wins" }
+    if s.xs == 2 || s.os == 2 { return "$result the match" }
+    result
+}
+
+priv fn action(s: Model) -> str {
+    if s.xs == 2 || s.os == 2 { return "Rematch" }
+    if s.board.line() != 0 { return "Next round" }
+    if s.board.over() { return "Replay round" }
+    "Restart round"
+}
+
+test "a match scores once, supports undo and starts fresh after two wins" {
+    let s = start(.Local, true)
+    for win in 1u64..=2 {
+        for mask in [1u64, 8, 2, 16, 4, 128] { change(mut s, .Play(mask)) }
+        assert s.xs == win && s.os == 0 && s.turns == 5
+        change(mut s, .Undo)
+        assert s.xs == win - 1 && !s.board.over()
+        change(mut s, .Play(4))
+        if win == 2 { assert action(s) == "Rematch" && status(s) == "X wins the match" }
+        change(mut s, .Round)
+        assert s.xs == win % 2 && s.board.moves == 0
+        change(mut s, .Play(16))
+        change(mut s, .Round)
+        assert s.xs == win % 2 && s.turns == 0
+    }
+}
+
+test "switching symbol or mode and undoing a computer turn" {
+    let s = Model {}
+    for mode in [Mode.Easy, .Medium, .Perfect] {
+        change(mut s, .Opponent(mode))
+        for x in [true, false] {
+            change(mut s, .Symbol(x))
+            let before = s.board
+            assert before == first(mode, x)
+            change(mut s, .Play(1))
+            assert s.board.moves == before.moves + 2
+            change(mut s, .Play(1))
+            assert s.turns == 1
+            change(mut s, .Undo)
+            assert s.board == before && s.turns == 0
         }
     }
 }
 
-test "score changes only after wins, first to two, rematch resets" {
-    let m = Match { mode: .Local }
-    let x = Board { x: 7, o: 24, moves: 5 }
-    let o = Board { x: 280, o: 7, moves: 6 }
-    let draw = Board { x: 397, o: 114, moves: 9 }
-    assert result(m, Board {}) == m && result(m, draw) == m
-    let tie = result(result(m, x), o)
-    assert !complete(tie) && tie.x == 1 && tie.o == 1
-    assert complete(result(tie, x)) && complete(result(tie, o))
-    assert reset(result(tie, x)) == m && filename(tie) == "local-11.html"
-}
-
-test "every board renders the right number of actions, including terminal boards" {
-    let memo: Map<u64, i64> = Map.new()
-    let routes: std.Set<str> = std.Set.new()
-    for mode in [Mode.Easy, Mode.Medium, Mode.Perfect, Mode.Local] {
-        for human_x in [true, false] {
-            if mode == .Local && !human_x { continue }
-            let m = Match { mode, human_x }
-            for i in 0..4u64 {
-                assert routes.insert(filename(Match { x: i / 2, o: i % 2, ..m }))
-            }
-            for b in positions(mode, human_x, mut memo) {
-                let html = ""
-                render(mut html, m, b, mut memo)
-                let choices = if b.over() { 0u64 } else { 9 - b.moves }
-                assert html.split("cell empty").len() == choices + 1
-                assert html.contains("strike") == (b.line() != 0)
-                assert html.contains("Next round") == (b.line() != 0)
-            }
-        }
-    }
-    assert routes.len() == 28
+test "draw replay, reset, and score for O" {
+    let s = start(.Local, true)
+    for mask in [1u64, 16, 2, 4, 8, 64] { change(mut s, .Play(mask)) }
+    assert s.os == 1 && status(s) == "O wins"
+    change(mut s, .Round)
+    for mask in [1u64, 2, 4, 16, 8, 32, 128, 64, 256] { change(mut s, .Play(mask)) }
+    assert s.turns == 9 && action(s) == "Replay round"
+    change(mut s, .Round)
+    assert s.os == 1 && s.xs == 0
+    change(mut s, .Reset)
+    assert s.os == 0 && s.mode == .Local
 }
