@@ -12,7 +12,7 @@ Security fixes target the current `main` branch and its Pages deployment. Older 
 
 ## What to review
 
-- A shared game link reveals its position and match score. Keep private information out of links.
-- The game uses static files. Report unexpected script execution, unsafe serialization or unexpected network requests.
+- State lives in WebAssembly memory. URLs do not store moves or scores. Report any unexpected transmission or persistence of game data.
+- Only official Blood browser modules may execute alongside the Wasm game. Report any additional script, modified runtime, unsafe serialization or unexpected network request.
 - A local build executes code from the checkout. Review incoming changes before building them on a machine with credentials.
 - Pull requests run with read-only repository access. Keep publishing credentials out of validation jobs. Check every toolchain digest and action commit against its upstream release before changing a pin.
