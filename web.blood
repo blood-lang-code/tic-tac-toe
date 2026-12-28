@@ -58,17 +58,23 @@ priv fn link(mut out: str, name: str, url: str, caption: str) {
     close_tag(mut out, .Link)
 }
 
-priv fn document(title: str, description: str, styles: str, redirect: str) -> str {
-    let out = "<!doctype html>\n"
+priv struct PageInfo { priv title: str, priv description: str, priv redirect: str = "" }
+
+priv fn document(info: PageInfo, styles: str) -> str {
+    let redirect = info.redirect.clone()
+    let out = "<!"
+    out.push("doctype ")
+    out.push(token(.Html))
+    out.push(">\n")
     open_tag(mut out, .Html, [("lang", "en")])
     open_tag(mut out, .Head, [])
     open_tag(mut out, .Meta, [("charset", "utf-8")])
     open_tag(mut out, .Meta, [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
-    open_tag(mut out, .Meta, [("name", "description"), ("content", description.clone())])
+    open_tag(mut out, .Meta, [("name", "description"), ("content", info.description.clone())])
     if !redirect.is_empty() {
         open_tag(mut out, .Meta, [("http-equiv", "refresh"), ("content", "0;url=$redirect")])
     }
-    text(mut out, .Title, "title", title)
+    text(mut out, .Title, "title", info.title)
     open_tag(mut out, .Style, [])
     out.push(styles)
     close_tag(mut out, .Style)
