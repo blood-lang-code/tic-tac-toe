@@ -1,0 +1,120 @@
+namespace ttt
+
+// The only serialization boundary. Views describe nodes and attributes,
+// never fragments of markup. Text and attribute values are escaped once.
+@derive(Copy, Eq)
+priv enum Tag {
+    Html, Head, Meta, Title, Style, Body, Header, Main, Section, Aside, Nav,
+    Article, Div, Span, Heading, Subhead, Paragraph, Link, Footer, Svg, Line, Circle
+}
+
+priv fn token(tag: Tag) -> str {
+    match tag {
+        .Html => "html", .Head => "head", .Meta => "meta", .Title => "title",
+        .Style => "style", .Body => "body", .Header => "header", .Main => "main",
+        .Section => "section", .Aside => "aside", .Nav => "nav", .Article => "article",
+        .Div => "div", .Span => "span", .Heading => "h1", .Subhead => "h2",
+        .Paragraph => "p", .Link => "a", .Footer => "footer", .Svg => "svg",
+        .Line => "line", .Circle => "circle",
+    }
+}
+
+priv fn escape(s: str) -> str {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+priv fn open_tag(mut out: str, tag: Tag, attrs: [(str, str)]) {
+    out.push("<")
+    out.push(token(tag))
+    for pair in attrs {
+        out.push(" ")
+        out.push(pair.0)
+        out.push("=\"")
+        out.push(escape(pair.1))
+        out.push("\"")
+    }
+    out.push(">")
+}
+
+priv fn close_tag(mut out: str, tag: Tag) {
+    out.push("</")
+    out.push(token(tag))
+    out.push(">")
+}
+
+priv fn group(mut out: str, tag: Tag, name: str) {
+    open_tag(mut out, tag, [("class", name.clone())])
+}
+
+priv fn text(mut out: str, tag: Tag, name: str, s: str) {
+    group(mut out, tag, name)
+    out.push(escape(s))
+    close_tag(mut out, tag)
+}
+
+priv fn link(mut out: str, name: str, url: str, caption: str) {
+    open_tag(mut out, .Link, [("class", name.clone()), ("href", url.clone())])
+    out.push(escape(caption))
+    close_tag(mut out, .Link)
+}
+
+priv struct PageInfo { priv title: str, priv description: str, priv redirect: str = "" }
+
+priv fn document(info: PageInfo, styles: str) -> str {
+    let redirect = info.redirect.clone()
+    let out = "<!"
+    out.push("doctype ")
+    out.push(token(.Html))
+    out.push(">\n")
+    open_tag(mut out, .Html, [("lang", "en")])
+    open_tag(mut out, .Head, [])
+    open_tag(mut out, .Meta, [("charset", "utf-8")])
+    open_tag(mut out, .Meta, [("name", "viewport"), ("content", "width=device-width, initial-scale=1")])
+    open_tag(mut out, .Meta, [("name", "description"), ("content", info.description.clone())])
+    if !redirect.is_empty() {
+        open_tag(mut out, .Meta, [("http-equiv", "refresh"), ("content", "0;url=$redirect")])
+    }
+    text(mut out, .Title, "title", info.title)
+    open_tag(mut out, .Style, [])
+    out.push(styles)
+    close_tag(mut out, .Style)
+    close_tag(mut out, .Head)
+    open_tag(mut out, .Body, [])
+    out
+}
+
+priv fn finish(mut out: str) {
+    close_tag(mut out, .Body)
+    close_tag(mut out, .Html)
+    out.push("\n")
+}
+
+priv fn segment(mut out: str, x1: u64, y1: u64, x2: u64, y2: u64, color: str, width: u64) {
+    open_tag(mut out, .Line, [
+        ("x1", "$x1"), ("y1", "$y1"), ("x2", "$x2"), ("y2", "$y2"),
+        ("stroke", color.clone()), ("stroke-width", "$width"), ("stroke-linecap", "round"),
+    ])
+    close_tag(mut out, .Line)
+}
+
+// Generate the two striped pieces from coordinates, including their depth.
+priv fn emblem(mut out: str) {
+    open_tag(mut out, .Svg, [("class", "emblem"), ("viewBox", "0 0 312 152"), ("aria-hidden", "true")])
+    for n in 0..7u64 {
+        let offset = 18 - n * 3
+        let red = if n == 6 { "#ff404d" } else { "#a72a34" }
+        let white = if n == 6 { "#fff3de" } else { "#998e82" }
+        let stroke: u64 = if n == 6 { 28 } else { 1 }
+        segment(mut out, 19 + offset, 18 + offset, 111 + offset, 110 + offset, red, stroke)
+        segment(mut out, 111 + offset, 18 + offset, 19 + offset, 110 + offset, red, stroke)
+        open_tag(mut out, .Circle, [("cx", "${227 + offset}"), ("cy", "${65 + offset}"), ("r", "49"), ("stroke", white), ("fill", "none"), ("stroke-width", "$stroke")])
+        close_tag(mut out, .Circle)
+    }
+    close_tag(mut out, .Svg)
+}
+
+test "text and attributes escape delimiters" {
+    let s = ""
+    link(mut s, "demo", "a\"b", "<x> & O")
+    assert s.contains("a&quot;b") && s.contains("&lt;x&gt; &amp; O")
+}
