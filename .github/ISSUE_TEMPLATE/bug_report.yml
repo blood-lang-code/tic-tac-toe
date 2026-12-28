@@ -1,0 +1,42 @@
+name: Bug report
+description: Reproduce a problem with the game or its build.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For security issues, use [private reporting](https://github.com/blood-lang-code/tic-tac-toe/security/advisories/new). Remove personal data and tokens from examples.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did the problem occur?
+      options:
+        - Single player
+        - Two players
+        - Keyboard, touch or layout
+        - Build or tests
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include a game link or move sequence, mode, difficulty, symbol and starting score. For a build problem, paste the exact command and relevant output.
+      placeholder: Start a local round. Select the top left square, then the center.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Which device, browser or toolchain did you use?
+      description: Include versions and the commit if you know it.
+    validations:
+      required: true
