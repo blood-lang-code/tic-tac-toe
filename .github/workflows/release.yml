@@ -1,0 +1,36 @@
+name: Tagged release
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    name: Publish verified static site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Require a stable semantic version
+        run: printenv GITHUB_REF_NAME | grep -Ex 'v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+      - name: Normalize and checksum the tested Pages output
+        run: |
+          mkdir public
+          tar -xf artifact.tar -C public
+          test -s public/index.html
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' -czf tic-tac-toe.tar.gz -C public .
+          sha256sum tic-tac-toe.tar.gz > SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: tic-tac-toe.tar.gz
+      - name: Create the release for the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" tic-tac-toe.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
